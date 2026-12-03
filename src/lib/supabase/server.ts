@@ -1,8 +1,9 @@
+import { cache } from 'react';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { getSupabaseEnvStatus } from './env';
 
-export async function createServerSupabaseClient() {
+export const createServerSupabaseClient = cache(async () => {
   const { configured, url, anonKey } = getSupabaseEnvStatus();
   if (!configured || !url || !anonKey) {
     return null;
@@ -27,9 +28,9 @@ export async function createServerSupabaseClient() {
       },
     },
   });
-}
+});
 
-export async function requireAuthenticatedUser() {
+export const requireAuthenticatedUser = cache(async () => {
   const supabase = await createServerSupabaseClient();
   if (!supabase) {
     return { supabase: null, user: null, unconfigured: true as const };
@@ -45,4 +46,4 @@ export async function requireAuthenticatedUser() {
   }
 
   return { supabase, user, unconfigured: false as const };
-}
+});

@@ -1,17 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { BarChart3, CheckCircle2, FileText } from 'lucide-react';
+import { CheckCircle2, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EditorialPanel } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +12,19 @@ import { Field, Textarea } from '@/components/ui/input';
 import { formatDurationMinutes, formatShortDate } from '@/lib/dates/timezone';
 import type { AnalyticsOverview, PeriodMetrics } from '../service';
 import { saveMonthlyReviewAction, saveWeeklyReviewAction } from '../actions';
+
+const AnalyticsCharts = dynamic(
+  () => import('./analytics-charts').then((m) => m.AnalyticsCharts),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="h-80 animate-pulse rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-paper)]" />
+        <div className="h-80 animate-pulse rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-paper)]" />
+      </div>
+    ),
+  }
+);
 
 interface AnalyticsClientProps {
   overview: AnalyticsOverview;
@@ -111,11 +116,6 @@ export function AnalyticsClient({ overview }: AnalyticsClientProps) {
   const [mLessons, setMLessons] = React.useState(existingMonthly?.lessons_learned ?? '');
   const [mReflection, setMReflection] = React.useState(existingMonthly?.reflection ?? '');
   const [mNextFocus, setMNextFocus] = React.useState(existingMonthly?.next_month_focus ?? '');
-
-  const hasStudyChartData = overview.studyBySubject.some((s) => s.hours > 0);
-  const hasTrendChartData = overview.weeklyTrend.some(
-    (d) => d.studyMinutes > 0 || d.completedActivities > 0 || d.habitsDone > 0
-  );
 
   async function handleSaveWeekly(e: React.FormEvent) {
     e.preventDefault();
@@ -285,75 +285,13 @@ export function AnalyticsClient({ overview }: AnalyticsClientProps) {
         />
       </div>
 
-      {/* Grafik Data Nyata */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <EditorialPanel
-          eyebrow="Akademi Belajar"
-          title="Jam Belajar per Bidang (Bulan Ini)"
-          subtitle="Hanya menampilkan jam belajar yang benar-benar tercatat."
-        >
-          {!hasStudyChartData ? (
-            <EmptyState
-              icon={BarChart3}
-              title="Belum ada data sesi belajar bulan ini"
-              description="Grafik akan terisi otomatis setelah Anda mencatat sesi belajar di Akademi Belajar."
-            />
-          ) : (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={overview.studyBySubject} margin={{ top: 8, right: 12, left: -12, bottom: 8 }}>
-                  <CartesianGrid stroke="#E3DCCE" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#4D5361' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#4D5361' }} unit="j" />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#FFFFFF',
-                      border: '1px solid #C9BFA9',
-                      borderRadius: '2px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar dataKey="hours" name="Jam Belajar" fill="#14213D" radius={[1, 1, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </EditorialPanel>
-
-        <EditorialPanel
-          eyebrow="Ritme Pekan Ini"
-          title="Aktivitas Selesai & Kebiasaan Harian"
-          subtitle={`${formatShortDate(overview.weekly.startDate)} – ${formatShortDate(overview.weekly.endDate)}`}
-        >
-          {!hasTrendChartData ? (
-            <EmptyState
-              icon={BarChart3}
-              title="Belum ada aktivitas tercatat pekan ini"
-              description="Selesaikan aktivitas jadwal atau catat kebiasaan Anda untuk melihat ritme mingguan."
-            />
-          ) : (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={overview.weeklyTrend} margin={{ top: 8, right: 12, left: -12, bottom: 8 }}>
-                  <CartesianGrid stroke="#E3DCCE" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#4D5361' }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#4D5361' }} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#FFFFFF',
-                      border: '1px solid #C9BFA9',
-                      borderRadius: '2px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar dataKey="completedActivities" name="Jadwal Selesai" fill="#14213D" radius={[1, 1, 0, 0]} />
-                  <Bar dataKey="habitsDone" name="Habit Tuntas" fill="#9E7B42" radius={[1, 1, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </EditorialPanel>
-      </div>
+      {/* Grafik Data Nyata (Lazy-loaded) */}
+      <AnalyticsCharts
+        studyBySubject={overview.studyBySubject}
+        weeklyTrend={overview.weeklyTrend}
+        weekStartDate={overview.weekly.startDate}
+        weekEndDate={overview.weekly.endDate}
+      />
 
       {/* Formulir Evaluasi Mingguan / Bulanan + Arsip Review */}
       <div className="grid gap-6 lg:grid-cols-12">

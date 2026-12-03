@@ -50,104 +50,61 @@ export interface AnalyticsOverview {
   monthlyReviews: MonthlyReview[];
 }
 
-async function computePeriodMetrics(
-  supabase: SupabaseClient,
-  userId: string,
+export interface AnalyticsRawDataset {
+  activities: Array<{ scheduled_date: string; status: string }>;
+  studies: Array<{ session_date: string; subject_id: string; duration_minutes: number }>;
+  readings: Array<{ session_date: string; pages_read: number }>;
+  booksCompleted: Array<{ completed_on: string | null }>;
+  habitLogs: Array<{ log_date: string }>;
+  runs: Array<{ session_date: string; distance_km: number | null; duration_seconds: number }>;
+  workouts: Array<{ session_date: string; duration_minutes: number }>;
+  journals: Array<{ entry_date: string }>;
+}
+
+function inRange(date: string | null | undefined, start: string, end: string): boolean {
+  return Boolean(date && date >= start && date <= end);
+}
+
+/**
+ * Mengagregasi metrik untuk satu rentang tanggal secara murni di memori
+ * sehingga database hanya perlu di-query 1 kali per tabel.
+ */
+export function aggregatePeriodMetrics(
+  raw: AnalyticsRawDataset,
   startDate: string,
   endDate: string
-): Promise<PeriodMetrics> {
-  const [
-    { data: acts },
-    { data: studies },
-    { data: readings },
-    { data: booksDone },
-    { data: habitLogs },
-    { data: runs },
-    { data: workouts },
-    { data: journals },
-  ] = await Promise.all([
-    supabase
-      .from('activities')
-      .select('status')
-      .eq('user_id', userId)
-      .gte('scheduled_date', startDate)
-      .lte('scheduled_date', endDate),
-    supabase
-      .from('study_sessions')
-      .select('duration_minutes')
-      .eq('user_id', userId)
-      .gte('session_date', startDate)
-      .lte('session_date', endDate),
-    supabase
-      .from('reading_sessions')
-      .select('pages_read')
-      .eq('user_id', userId)
-      .gte('session_date', startDate)
-      .lte('session_date', endDate),
-    supabase
-      .from('books')
-      .select('id')
-      .eq('user_id', userId)
-      .eq('status', 'completed')
-      .gte('completed_on', startDate)
-      .lte('completed_on', endDate),
-    supabase
-      .from('habit_logs')
-      .select('status')
-      .eq('user_id', userId)
-      .eq('status', 'completed')
-      .gte('log_date', startDate)
-      .lte('log_date', endDate),
-    supabase
-      .from('running_sessions')
-      .select('distance_km, duration_seconds')
-      .eq('user_id', userId)
-      .gte('session_date', startDate)
-      .lte('session_date', endDate),
-    supabase
-      .from('workout_sessions')
-      .select('duration_minutes')
-      .eq('user_id', userId)
-      .gte('session_date', startDate)
-      .lte('session_date', endDate),
-    supabase
-      .from('journal_entries')
-      .select('id')
-      .eq('user_id', userId)
-      .gte('entry_date', startDate)
-      .lte('entry_date', endDate),
-  ]);
-
-  const actRows = (acts ?? []) as Array<{ status: string }>;
-  const studyRows = (studies ?? []) as Array<{ duration_minutes: number }>;
-  const readRows = (readings ?? []) as Array<{ pages_read: number }>;
-  const runRows = (runs ?? []) as Array<{
-    distance_km: number | null;
-    duration_seconds: number;
-  }>;
-  const woRows = (workouts ?? []) as Array<{ duration_minutes: number }>;
+): PeriodMetrics {
+  const acts = raw.activities.filter((a) => inRange(a.scheduled_date, startDate, endDate));
+  const studies = raw.studies.filter((s) => inRange(s.session_date, startDate, endDate));
+  const readings = raw.readings.filter((r) => inRange(r.session_date, startDate, endDate));
+  const booksDone = raw.booksCompleted.filter((b) =>
+    inRange(b.completed_on, startDate, endDate)
+  );
+  const habitLogs = raw.habitLogs.filter((h) => inRange(h.log_date, startDate, endDate));
+  const runs = raw.runs.filter((r) => inRange(r.session_date, startDate, endDate));
+  const workouts = raw.workouts.filter((w) => inRange(w.session_date, startDate, endDate));
+  const journals = raw.journals.filter((j) => inRange(j.entry_date, startDate, endDate));
 
   const runMinutes = Math.round(
-    runRows.reduce((a, r) => a + (r.duration_seconds || 0), 0) / 60
+    runs.reduce((a, r) => a + (r.duration_seconds || 0), 0) / 60
   );
-  const woMinutes = woRows.reduce((a, w) => a + (w.duration_minutes || 0), 0);
+  const woMinutes = workouts.reduce((a, w) => a + (w.duration_minutes || 0), 0);
 
   return {
     startDate,
     endDate,
-    activitiesTotal: actRows.length,
-    activitiesCompleted: actRows.filter((a) => a.status === 'completed').length,
-    studyMinutes: studyRows.reduce((a, s) => a + (s.duration_minutes || 0), 0),
-    studySessions: studyRows.length,
-    pagesRead: readRows.reduce((a, r) => a + (r.pages_read || 0), 0),
-    booksCompleted: (booksDone ?? []).length,
-    habitLogsCompleted: (habitLogs ?? []).length,
-    physicalSessions: runRows.length + woRows.length,
+    activitiesTotal: acts.length,
+    activitiesCompleted: acts.filter((a) => a.status === 'completed').length,
+    studyMinutes: studies.reduce((a, s) => a + (s.duration_minutes || 0), 0),
+    studySessions: studies.length,
+    pagesRead: readings.reduce((a, r) => a + (r.pages_read || 0), 0),
+    booksCompleted: booksDone.length,
+    habitLogsCompleted: habitLogs.length,
+    physicalSessions: runs.length + workouts.length,
     physicalMinutes: runMinutes + woMinutes,
     runningKm:
-      Math.round(runRows.reduce((a, r) => a + Number(r.distance_km ?? 0), 0) * 100) /
-      100,
-    journalEntries: (journals ?? []).length,
+      Math.round(runs.reduce((a, r) => a + Number(r.distance_km ?? 0), 0) * 100) / 100,
+    journalEntries: journals.length,
   };
 }
 
@@ -158,58 +115,79 @@ export async function getAnalyticsOverview(
   settings: UserSettings
 ): Promise<AnalyticsOverview> {
   const currentWeek = getWeekBounds(todayStr, settings.week_starts_on);
-  const prevWeekRef = addDays(currentWeek.start, -1);
-  const prevWeek = getWeekBounds(prevWeekRef, settings.week_starts_on);
+  const prevWeek = getWeekBounds(addDays(currentWeek.start, -1), settings.week_starts_on);
 
   const currentMonth = getMonthBounds(todayStr);
-  const prevMonthRef = addDays(currentMonth.start, -1);
-  const prevMonth = getMonthBounds(prevMonthRef);
+  const prevMonth = getMonthBounds(addDays(currentMonth.start, -1));
+
+  // Ambil rentang terlebar sekali saja agar hemat round-trip ke PostgreSQL
+  const minDate = [prevMonth.start, prevWeek.start].sort()[0] ?? prevMonth.start;
+  const maxDate = [currentMonth.end, currentWeek.end].sort().reverse()[0] ?? currentMonth.end;
 
   const [
-    daily,
-    weekly,
-    previousWeek,
-    monthly,
-    previousMonth,
+    { data: acts },
+    { data: studies },
+    { data: readings },
+    { data: booksDone },
+    { data: habitLogs },
+    { data: runs },
+    { data: workouts },
+    { data: journals },
     { data: subjects },
-    { data: monthStudies },
-    { data: weekActs },
-    { data: weekStudies },
-    { data: weekHabits },
     { data: weeklyReviews },
     { data: monthlyReviews },
   ] = await Promise.all([
-    computePeriodMetrics(supabase, userId, todayStr, todayStr),
-    computePeriodMetrics(supabase, userId, currentWeek.start, currentWeek.end),
-    computePeriodMetrics(supabase, userId, prevWeek.start, prevWeek.end),
-    computePeriodMetrics(supabase, userId, currentMonth.start, currentMonth.end),
-    computePeriodMetrics(supabase, userId, prevMonth.start, prevMonth.end),
-    supabase.from('learning_subjects').select('id, name').eq('user_id', userId),
-    supabase
-      .from('study_sessions')
-      .select('subject_id, duration_minutes')
-      .eq('user_id', userId)
-      .gte('session_date', currentMonth.start)
-      .lte('session_date', currentMonth.end),
     supabase
       .from('activities')
       .select('scheduled_date, status')
       .eq('user_id', userId)
-      .gte('scheduled_date', currentWeek.start)
-      .lte('scheduled_date', currentWeek.end),
+      .gte('scheduled_date', minDate)
+      .lte('scheduled_date', maxDate),
     supabase
       .from('study_sessions')
-      .select('session_date, duration_minutes')
+      .select('session_date, subject_id, duration_minutes')
       .eq('user_id', userId)
-      .gte('session_date', currentWeek.start)
-      .lte('session_date', currentWeek.end),
+      .gte('session_date', minDate)
+      .lte('session_date', maxDate),
     supabase
-      .from('habit_logs')
-      .select('log_date, status')
+      .from('reading_sessions')
+      .select('session_date, pages_read')
+      .eq('user_id', userId)
+      .gte('session_date', minDate)
+      .lte('session_date', maxDate),
+    supabase
+      .from('books')
+      .select('completed_on')
       .eq('user_id', userId)
       .eq('status', 'completed')
-      .gte('log_date', currentWeek.start)
-      .lte('log_date', currentWeek.end),
+      .gte('completed_on', minDate)
+      .lte('completed_on', maxDate),
+    supabase
+      .from('habit_logs')
+      .select('log_date')
+      .eq('user_id', userId)
+      .eq('status', 'completed')
+      .gte('log_date', minDate)
+      .lte('log_date', maxDate),
+    supabase
+      .from('running_sessions')
+      .select('session_date, distance_km, duration_seconds')
+      .eq('user_id', userId)
+      .gte('session_date', minDate)
+      .lte('session_date', maxDate),
+    supabase
+      .from('workout_sessions')
+      .select('session_date, duration_minutes')
+      .eq('user_id', userId)
+      .gte('session_date', minDate)
+      .lte('session_date', maxDate),
+    supabase
+      .from('journal_entries')
+      .select('entry_date')
+      .eq('user_id', userId)
+      .gte('entry_date', minDate)
+      .lte('entry_date', maxDate),
+    supabase.from('learning_subjects').select('id, name').eq('user_id', userId),
     supabase
       .from('weekly_reviews')
       .select('*')
@@ -224,15 +202,30 @@ export async function getAnalyticsOverview(
       .limit(12),
   ]);
 
+  const raw: AnalyticsRawDataset = {
+    activities: (acts ?? []) as AnalyticsRawDataset['activities'],
+    studies: (studies ?? []) as AnalyticsRawDataset['studies'],
+    readings: (readings ?? []) as AnalyticsRawDataset['readings'],
+    booksCompleted: (booksDone ?? []) as AnalyticsRawDataset['booksCompleted'],
+    habitLogs: (habitLogs ?? []) as AnalyticsRawDataset['habitLogs'],
+    runs: (runs ?? []) as AnalyticsRawDataset['runs'],
+    workouts: (workouts ?? []) as AnalyticsRawDataset['workouts'],
+    journals: (journals ?? []) as AnalyticsRawDataset['journals'],
+  };
+
+  const daily = aggregatePeriodMetrics(raw, todayStr, todayStr);
+  const weekly = aggregatePeriodMetrics(raw, currentWeek.start, currentWeek.end);
+  const previousWeek = aggregatePeriodMetrics(raw, prevWeek.start, prevWeek.end);
+  const monthly = aggregatePeriodMetrics(raw, currentMonth.start, currentMonth.end);
+  const previousMonth = aggregatePeriodMetrics(raw, prevMonth.start, prevMonth.end);
+
   const subjectNameById = new Map(
     ((subjects ?? []) as Array<{ id: string; name: string }>).map((s) => [s.id, s.name])
   );
   const bySubjectMap = new Map<string, { minutes: number; sessions: number }>();
 
-  for (const row of (monthStudies ?? []) as Array<{
-    subject_id: string;
-    duration_minutes: number;
-  }>) {
+  for (const row of raw.studies) {
+    if (!inRange(row.session_date, currentMonth.start, currentMonth.end)) continue;
     const prev = bySubjectMap.get(row.subject_id) ?? { minutes: 0, sessions: 0 };
     bySubjectMap.set(row.subject_id, {
       minutes: prev.minutes + row.duration_minutes,
@@ -249,21 +242,15 @@ export async function getAnalyticsOverview(
     .sort((a, b) => b.hours - a.hours);
 
   const weeklyTrend: DailyActivityTrendDatum[] = currentWeek.days.map((day) => {
-    const dayStudy = ((weekStudies ?? []) as Array<{
-      session_date: string;
-      duration_minutes: number;
-    }>)
+    const dayStudy = raw.studies
       .filter((s) => s.session_date === day)
       .reduce((acc, s) => acc + s.duration_minutes, 0);
 
-    const dayCompletedActs = ((weekActs ?? []) as Array<{
-      scheduled_date: string;
-      status: string;
-    }>).filter((a) => a.scheduled_date === day && a.status === 'completed').length;
-
-    const dayHabits = ((weekHabits ?? []) as Array<{ log_date: string }>).filter(
-      (h) => h.log_date === day
+    const dayCompletedActs = raw.activities.filter(
+      (a) => a.scheduled_date === day && a.status === 'completed'
     ).length;
+
+    const dayHabits = raw.habitLogs.filter((h) => h.log_date === day).length;
 
     return {
       date: day,

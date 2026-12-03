@@ -94,45 +94,101 @@ export function CommandCenterClient({
   const [lnSourceUrl, setLnSourceUrl] = React.useState('');
   const [lnContent, setLnContent] = React.useState('');
 
-  const completedActivitiesCount = data.todayActivities.filter(
+  const [optimisticActivities, setOptimisticActivity] = React.useOptimistic(
+    data.todayActivities,
+    (
+      state,
+      update: { id: string; occurrenceDate: string; status: 'planned' | 'completed' }
+    ) =>
+      state.map((act) =>
+        act.id === update.id && act.occurrence_date === update.occurrenceDate
+          ? { ...act, status: update.status }
+          : act
+      )
+  );
+
+  const [optimisticHabits, setOptimisticHabit] = React.useOptimistic(
+    data.habitsToday,
+    (state, update: { habitId: string; completed: boolean }) =>
+      state.map((item) =>
+        item.habit.id === update.habitId
+          ? {
+              ...item,
+              todayLog: item.todayLog
+                ? {
+                    ...item.todayLog,
+                    status: update.completed ? 'completed' : 'skipped',
+                  }
+                : {
+                    id: 'optimistic',
+                    user_id: item.habit.user_id,
+                    habit_id: item.habit.id,
+                    log_date: data.todayStr,
+                    status: update.completed ? 'completed' : 'skipped',
+                    numeric_value: null,
+                    is_primary: true,
+                    notes: null,
+                    created_at: '',
+                    updated_at: '',
+                  },
+            }
+          : item
+      )
+  );
+
+  const optimisticPriorityActivities = optimisticActivities.filter(
+    (a) => a.is_daily_priority
+  );
+
+  const completedActivitiesCount = optimisticActivities.filter(
     (a) => a.status === 'completed'
   ).length;
-  const totalActivitiesCount = data.todayActivities.length;
+  const totalActivitiesCount = optimisticActivities.length;
   const dailyCompletionPct =
     totalActivitiesCount > 0
       ? Math.round((completedActivitiesCount / totalActivitiesCount) * 100)
       : 0;
 
-  const completedHabitsCount = data.habitsToday.filter(
+  const completedHabitsCount = optimisticHabits.filter(
     (h) => h.todayLog?.status === 'completed'
   ).length;
 
-  async function toggleActivity(act: ExpandedActivity) {
+  function toggleActivity(act: ExpandedActivity) {
     const nextStatus = act.status === 'completed' ? 'planned' : 'completed';
-    const res = await updateActivityStatusAction({
-      activityId: act.id,
-      status: nextStatus,
-      occurrenceDate: act.occurrence_date,
-      isRecurringProjection: act.is_recurring_projection,
+    React.startTransition(async () => {
+      setOptimisticActivity({
+        id: act.id,
+        occurrenceDate: act.occurrence_date,
+        status: nextStatus,
+      });
+      const res = await updateActivityStatusAction({
+        activityId: act.id,
+        status: nextStatus,
+        occurrenceDate: act.occurrence_date,
+        isRecurringProjection: act.is_recurring_projection,
+      });
+      if (!res.success) {
+        setFeedback({ type: 'error', text: res.error });
+        return;
+      }
+      router.refresh();
     });
-    if (!res.success) {
-      setFeedback({ type: 'error', text: res.error });
-      return;
-    }
-    router.refresh();
   }
 
-  async function toggleHabit(habitId: string, currentlyCompleted: boolean) {
-    const res = await upsertHabitLogAction({
-      habit_id: habitId,
-      log_date: data.todayStr,
-      status: currentlyCompleted ? 'skipped' : 'completed',
+  function toggleHabit(habitId: string, currentlyCompleted: boolean) {
+    React.startTransition(async () => {
+      setOptimisticHabit({ habitId, completed: !currentlyCompleted });
+      const res = await upsertHabitLogAction({
+        habit_id: habitId,
+        log_date: data.todayStr,
+        status: currentlyCompleted ? 'skipped' : 'completed',
+      });
+      if (!res.success) {
+        setFeedback({ type: 'error', text: res.error });
+        return;
+      }
+      router.refresh();
     });
-    if (!res.success) {
-      setFeedback({ type: 'error', text: res.error });
-      return;
-    }
-    router.refresh();
   }
 
   async function handleQuickSubmit(e: React.FormEvent) {
@@ -397,14 +453,14 @@ export function CommandCenterClient({
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Kolom Kiri (8): Prioritas & Agenda Hari Ini */}
         <div className="space-y-6 lg:col-span-8">
-          {(data.priorityActivities.length > 0 || data.priorityGoals.length > 0) ? (
+          {(optimisticPriorityActivities.length > 0 || data.priorityGoals.length > 0) ? (
             <EditorialPanel
               eyebrow="Fokus Utama"
               title="Prioritas Hari Ini"
               subtitle="Hal-hal paling menentukan yang patut diselesaikan lebih dahulu."
             >
               <div className="space-y-3">
-                {data.priorityActivities.map((act) => (
+                {optimisticPriorityActivities.map((act) => (
                   <div
                     key={`prio-${act.id}-${act.occurrence_date}`}
                     className="flex items-center justify-between gap-3 rounded-[2px] border border-[var(--gold-600)]/30 bg-[var(--gold-100)]/40 px-3.5 py-2.5"
@@ -472,7 +528,7 @@ export function CommandCenterClient({
               </Link>
             }
           >
-            {data.todayActivities.length === 0 ? (
+            {optimisticActivities.length === 0 ? (
               <EmptyState
                 icon={CalendarDays}
                 title="Agenda hari ini masih terbuka"
@@ -485,7 +541,7 @@ export function CommandCenterClient({
               />
             ) : (
               <ul className="divide-y divide-[var(--border-hairline)]">
-                {data.todayActivities.map((act) => {
+                {optimisticActivities.map((act) => {
                   const done = act.status === 'completed';
                   return (
                     <li
@@ -546,7 +602,7 @@ export function CommandCenterClient({
               </Link>
             }
           >
-            {data.habitsToday.length === 0 ? (
+            {optimisticHabits.length === 0 ? (
               <EmptyState
                 icon={CheckSquare}
                 title="Belum ada kebiasaan terjadwal hari ini"
@@ -554,7 +610,7 @@ export function CommandCenterClient({
               />
             ) : (
               <ul className="divide-y divide-[var(--border-hairline)]">
-                {data.habitsToday.map(({ habit, todayLog, stats }) => {
+                {optimisticHabits.map(({ habit, todayLog, stats }) => {
                   const done = todayLog?.status === 'completed';
                   return (
                     <li

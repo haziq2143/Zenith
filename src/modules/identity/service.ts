@@ -1,39 +1,42 @@
+import { cache } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Profile, UserSettings } from '@/types/database';
 import { DEFAULT_TIMEZONE } from '@/lib/dates/timezone';
 
-export async function getUserIdentityContext(
-  supabase: SupabaseClient,
-  userId: string
-): Promise<{
-  profile: Profile | null;
-  settings: UserSettings;
-}> {
-  const [{ data: profileData }, { data: settingsData }] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
-    supabase.from('user_settings').select('*').eq('user_id', userId).maybeSingle(),
-  ]);
+export const getUserIdentityContext = cache(
+  async (
+    supabase: SupabaseClient,
+    userId: string
+  ): Promise<{
+    profile: Profile | null;
+    settings: UserSettings;
+  }> => {
+    const [{ data: profileData }, { data: settingsData }] = await Promise.all([
+      supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+      supabase.from('user_settings').select('*').eq('user_id', userId).maybeSingle(),
+    ]);
 
-  const fallbackSettings: UserSettings = {
-    id: '',
-    user_id: userId,
-    timezone: DEFAULT_TIMEZONE,
-    locale: 'id',
-    week_starts_on: 1,
-    daily_plan_target_pct: 80,
-    monthly_books_target: 2,
-    monthly_journal_target: 10,
-    monthly_exercise_target: 12,
-    monthly_learning_target: 20,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
+    const fallbackSettings: UserSettings = {
+      id: '',
+      user_id: userId,
+      timezone: DEFAULT_TIMEZONE,
+      locale: 'id',
+      week_starts_on: 1,
+      daily_plan_target_pct: 80,
+      monthly_books_target: 2,
+      monthly_journal_target: 10,
+      monthly_exercise_target: 12,
+      monthly_learning_target: 20,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
 
-  return {
-    profile: (profileData as Profile | null) ?? null,
-    settings: (settingsData as UserSettings | null) ?? fallbackSettings,
-  };
-}
+    return {
+      profile: (profileData as Profile | null) ?? null,
+      settings: (settingsData as UserSettings | null) ?? fallbackSettings,
+    };
+  }
+);
 
 export async function exportAllUserData(supabase: SupabaseClient, userId: string) {
   const [
