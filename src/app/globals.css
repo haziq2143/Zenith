@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #FAF8F4;
+  --bg-paper: #FFFFFF;
+  --bg-subtle: #F2EDE2;
+  --bg-muted: #EBE4D5;
+
+  --navy-950: #0D1629;
+  --navy-900: #14213D;
+  --navy-800: #1E3158;
+  --navy-700: #2C4475;
+
+  --gold-700: #7D5E2A;
+  --gold-600: #9E7B42;
+  --gold-400: #C6A975;
+  --gold-100: #F4ECE0;
+
+  --burgundy-700: #7A2E3A;
+  --burgundy-100: #F6E9EB;
+
+  --forest-700: #2A5440;
+  --forest-100: #E8F0EC;
+
+  --ink-primary: #181B22;
+  --ink-secondary: #4D5361;
+  --ink-muted: #727987;
+
+  --border-hairline: #E3DCCE;
+  --border-strong: #C9BFA9;
+}
+
+@theme inline {
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: var(--bg-canvas);
+  --color-paper: var(--bg-paper);
+  --color-subtle: var(--bg-subtle);
+  --color-navy-950: var(--navy-950);
+  --color-navy-900: var(--navy-900);
+  --color-navy-800: var(--navy-800);
+  --color-gold-600: var(--gold-600);
+  --color-burgundy-700: var(--burgundy-700);
+  --color-forest-700: var(--forest-700);
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-hairline: var(--border-hairline);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Aksesibilitas fokus keyboard yang tegas dan rapi */
+:focus-visible {
+  outline: 2px solid var(--navy-900);
+  outline-offset: 2px;
+}
+
+/* Angka tabular untuk jam, durasi, jarak, dan metrik */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Garis editorial tipis */
+.editorial-rule {
+  border-color: var(--border-hairline);
+}
+
+/* Tampilan Markdown sederhana pada jurnal */
+.editorial-prose h1,
+.editorial-prose h2,
+.editorial-prose h3 {
+  font-family: var(--font-serif);
+  color: var(--navy-900);
+  font-weight: 600;
+  margin-top: 1.25em;
+  margin-bottom: 0.45em;
+}
+
+.editorial-prose h1 { font-size: 1.5rem; }
+.editorial-prose h2 { font-size: 1.25rem; }
+.editorial-prose h3 { font-size: 1.1rem; }
+
+.editorial-prose p {
+  margin-bottom: 0.85em;
+  line-height: 1.75;
+  color: var(--ink-primary);
+}
+
+.editorial-prose ul,
+.editorial-prose ol {
+  margin-left: 1.25rem;
+  margin-bottom: 0.85em;
+  list-style-position: outside;
+}
+
+.editorial-prose ul { list-style-type: disc; }
+.editorial-prose ol { list-style-type: decimal; }
+
+.editorial-prose blockquote {
+  border-left: 2px solid var(--gold-600);
+  padding-left: 1rem;
+  color: var(--ink-secondary);
+  font-style: italic;
+  margin: 1rem 0;
+}
+
+.editorial-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  background-color: var(--bg-subtle);
+  padding: 0.1rem 0.35rem;
+  border-radius: 2px;
+}
