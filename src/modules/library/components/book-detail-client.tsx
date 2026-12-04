@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, BookOpen, Quote, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, Pause, Play, Quote, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EditorialPanel } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -12,12 +12,13 @@ import { Field, Input, Select, Textarea } from '@/components/ui/input';
 import { ConfirmDialog, Modal } from '@/components/ui/modal';
 import { formatDurationMinutes, formatShortDate } from '@/lib/dates/timezone';
 import type { BookNote, BookNoteType, BookStatus, ReadingSession } from '@/types/database';
+import { formatTimerClock } from '@/modules/learning/components/study-timer-bar';
+import { useStudyTimer, type TimerMode } from '@/modules/learning/components/study-timer-context';
 import type { BookWithCover } from '../service';
 import {
   createBookNoteAction,
   deleteBookAction,
   deleteBookNoteAction,
-  logReadingSessionAction,
   updateBookAction,
 } from '../actions';
 
@@ -28,29 +29,120 @@ interface BookDetailClientProps {
   notes: BookNote[];
 }
 
+interface BookMetadataFormProps {
+  book: BookWithCover;
+  onFeedback: (fb: { type: 'success' | 'error'; text: string } | null) => void;
+  onSaved: () => void;
+}
+
+function BookMetadataForm({ book, onFeedback, onSaved }: BookMetadataFormProps) {
+  const [status, setStatus] = React.useState<BookStatus>(book.status);
+  const [currentPage, setCurrentPage] = React.useState(String(book.current_page));
+  const [rating, setRating] = React.useState(book.rating ? String(book.rating) : '');
+  const [review, setReview] = React.useState(book.review ?? '');
+  const [submitting, setSubmitting] = React.useState(false);
+
+  async function handleSaveBookReview(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    onFeedback(null);
+    const res = await updateBookAction(book.id, {
+      title: book.title,
+      author: book.author,
+      category: book.category,
+      description: book.description,
+      total_pages: book.total_pages,
+      current_page: Number(currentPage) || 0,
+      status,
+      rating: rating ? Number(rating) : null,
+      review: review || null,
+    });
+    setSubmitting(false);
+    onFeedback({
+      type: res.success ? 'success' : 'error',
+      text: res.success ? res.message ?? 'Buku diperbarui.' : res.error,
+    });
+    onSaved();
+  }
+
+  return (
+    <form onSubmit={handleSaveBookReview} className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Status Bacaan" htmlFor="det-status">
+          <Select
+            id="det-status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as BookStatus)}
+          >
+            <option value="want_to_read">Ingin Dibaca</option>
+            <option value="reading">Sedang Dibaca</option>
+            <option value="completed">Selesai</option>
+            <option value="paused">Dijeda</option>
+            <option value="abandoned">Dihentikan</option>
+          </Select>
+        </Field>
+        <Field label="Halaman Saat Ini" htmlFor="det-page">
+          <Input
+            id="det-page"
+            type="number"
+            min={0}
+            max={book.total_pages ?? 20000}
+            value={currentPage}
+            onChange={(e) => setCurrentPage(e.target.value)}
+          />
+        </Field>
+        <Field label="Penilaian (1–5)" htmlFor="det-rating">
+          <Select
+            id="det-rating"
+            value={rating}
+            onChange={(e) => setRating(e.target.value)}
+          >
+            <option value="">Belum dinilai</option>
+            <option value="5">5 · Sangat Bermakna</option>
+            <option value="4">4 · Bagus</option>
+            <option value="3">3 · Cukup</option>
+            <option value="2">2 · Kurang</option>
+            <option value="1">1 · Tidak Cocok</option>
+          </Select>
+        </Field>
+      </div>
+
+      <Field label="Ulasan & Sintesis Pribadi" htmlFor="det-review">
+        <Textarea
+          id="det-review"
+          value={review}
+          onChange={(e) => setReview(e.target.value)}
+          placeholder="Apa gagasan terpenting dari buku ini?"
+        />
+      </Field>
+
+      <Button type="submit" size="sm" loading={submitting}>
+        Simpan Status &amp; Ulasan
+      </Button>
+    </form>
+  );
+}
+
 export function BookDetailClient({
-  todayStr,
   book,
   sessions,
   notes,
 }: BookDetailClientProps) {
   const router = useRouter();
-  const [sessionModalOpen, setSessionModalOpen] = React.useState(false);
+  const {
+    timer,
+    elapsedSeconds,
+    remainingSeconds,
+    startReadingTimer,
+    pauseTimer,
+    resumeTimer,
+    openSaveModal,
+  } = useStudyTimer();
+  const [timerMode, setTimerMode] = React.useState<TimerMode>('stopwatch');
   const [noteModalOpen, setNoteModalOpen] = React.useState(false);
   const [deleteBookOpen, setDeleteBookOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  // Update metadata / review form
-  const [status, setStatus] = React.useState<BookStatus>(book.status);
-  const [rating, setRating] = React.useState(book.rating ? String(book.rating) : '');
-  const [review, setReview] = React.useState(book.review ?? '');
-
-  // Reading session form
-  const [sessDate, setSessDate] = React.useState(todayStr);
-  const [endPage, setEndPage] = React.useState(String(book.current_page));
-  const [sessDur, setSessDur] = React.useState('30');
-  const [sessNotes, setSessNotes] = React.useState('');
 
   // Book note form
   const [noteType, setNoteType] = React.useState<BookNoteType>('quote');
@@ -58,54 +150,24 @@ export function BookDetailClient({
   const [noteChapter, setNoteChapter] = React.useState('');
   const [noteContent, setNoteContent] = React.useState('');
 
+  const isThisBookTiming =
+    timer.status !== 'idle' && timer.kind === 'reading' && timer.bookId === book.id;
+  const displayTimerSeconds =
+    remainingSeconds !== null ? remainingSeconds : elapsedSeconds;
+
   const pct =
     book.total_pages && book.total_pages > 0
       ? Math.min(100, Math.round((book.current_page / book.total_pages) * 100))
       : null;
 
-  async function handleSaveBookReview(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitting(true);
-    setFeedback(null);
-    const res = await updateBookAction(book.id, {
-      title: book.title,
-      author: book.author,
-      category: book.category,
-      description: book.description,
-      total_pages: book.total_pages,
-      current_page: book.current_page,
-      status,
-      rating: rating ? Number(rating) : null,
-      review: review || null,
+  function handleStartReading() {
+    startReadingTimer({
+      bookId: book.id,
+      bookTitle: book.title,
+      currentPage: book.current_page,
+      totalPages: book.total_pages,
+      mode: timerMode,
     });
-    setSubmitting(false);
-    setFeedback({
-      type: res.success ? 'success' : 'error',
-      text: res.success ? res.message ?? 'Buku diperbarui.' : res.error,
-    });
-    router.refresh();
-  }
-
-  async function handleLogSession(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitting(true);
-    setFeedback(null);
-    const res = await logReadingSessionAction({
-      book_id: book.id,
-      session_date: sessDate,
-      end_page: Number(endPage),
-      duration_minutes: sessDur ? Number(sessDur) : null,
-      notes: sessNotes || null,
-    });
-    setSubmitting(false);
-    if (!res.success) {
-      setFeedback({ type: 'error', text: res.error });
-      return;
-    }
-    setSessNotes('');
-    setSessionModalOpen(false);
-    setFeedback({ type: 'success', text: res.message ?? 'Progres dicatat.' });
-    router.refresh();
   }
 
   async function handleAddNote(e: React.FormEvent) {
@@ -157,10 +219,55 @@ export function BookDetailClient({
             <Quote className="h-3.5 w-3.5" strokeWidth={1.5} />
             <span>Tambah Kutipan / Catatan</span>
           </Button>
-          <Button size="sm" onClick={() => setSessionModalOpen(true)}>
-            <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>Catat Sesi Baca</span>
-          </Button>
+          {isThisBookTiming ? (
+            <div className="inline-flex items-center gap-2 rounded-[2px] border border-[var(--navy-900)] bg-[var(--bg-paper)] px-2.5 py-1">
+              <span className="font-mono text-xs font-semibold text-[var(--navy-900)] tabular-nums">
+                {formatTimerClock(displayTimerSeconds)}
+              </span>
+              {timer.status === 'running' ? (
+                <button
+                  type="button"
+                  onClick={pauseTimer}
+                  title="Jeda sesi baca"
+                  aria-label="Jeda sesi baca"
+                  className="rounded-[2px] p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--navy-900)] cursor-pointer"
+                >
+                  <Pause className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={resumeTimer}
+                  title="Lanjutkan sesi baca"
+                  aria-label="Lanjutkan sesi baca"
+                  className="rounded-[2px] p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--navy-900)] cursor-pointer"
+                >
+                  <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+              )}
+              <Button size="sm" onClick={openSaveModal}>
+                <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>Selesai Baca</span>
+              </Button>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-1.5">
+              <select
+                aria-label="Mode timer membaca"
+                value={timerMode}
+                onChange={(e) => setTimerMode(e.target.value as TimerMode)}
+                className="h-8 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-paper)] px-2 text-xs text-[var(--ink-secondary)] focus:border-[var(--navy-900)] focus:outline-none"
+              >
+                <option value="stopwatch">Stopwatch</option>
+                <option value="pomodoro_25">25 menit</option>
+                <option value="pomodoro_50">50 menit</option>
+              </select>
+              <Button size="sm" onClick={handleStartReading}>
+                <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Mulai Baca</span>
+              </Button>
+            </div>
+          )}
           <Button variant="ghost" size="sm" onClick={() => setDeleteBookOpen(true)}>
             <Trash2 className="h-3.5 w-3.5 text-[var(--burgundy-700)]" strokeWidth={1.5} />
           </Button>
@@ -214,50 +321,12 @@ export function BookDetailClient({
                 ) : null}
               </div>
 
-              <form onSubmit={handleSaveBookReview} className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Status Bacaan" htmlFor="det-status">
-                    <Select
-                      id="det-status"
-                      value={status}
-                      onChange={(e) => setStatus(e.target.value as BookStatus)}
-                    >
-                      <option value="want_to_read">Ingin Dibaca</option>
-                      <option value="reading">Sedang Dibaca</option>
-                      <option value="completed">Selesai</option>
-                      <option value="paused">Dijeda</option>
-                      <option value="abandoned">Dihentikan</option>
-                    </Select>
-                  </Field>
-                  <Field label="Penilaian (1–5)" htmlFor="det-rating">
-                    <Select
-                      id="det-rating"
-                      value={rating}
-                      onChange={(e) => setRating(e.target.value)}
-                    >
-                      <option value="">Belum dinilai</option>
-                      <option value="5">5 · Sangat Bermakna</option>
-                      <option value="4">4 · Bagus</option>
-                      <option value="3">3 · Cukup</option>
-                      <option value="2">2 · Kurang</option>
-                      <option value="1">1 · Tidak Cocok</option>
-                    </Select>
-                  </Field>
-                </div>
-
-                <Field label="Ulasan & Sintesis Pribadi" htmlFor="det-review">
-                  <Textarea
-                    id="det-review"
-                    value={review}
-                    onChange={(e) => setReview(e.target.value)}
-                    placeholder="Apa gagasan terpenting dari buku ini?"
-                  />
-                </Field>
-
-                <Button type="submit" size="sm" loading={submitting}>
-                  Simpan Status & Ulasan
-                </Button>
-              </form>
+              <BookMetadataForm
+                key={`${book.status}-${book.current_page}-${book.rating ?? ''}-${book.review ?? ''}`}
+                book={book}
+                onFeedback={setFeedback}
+                onSaved={() => router.refresh()}
+              />
             </div>
           </EditorialPanel>
         </div>
@@ -333,9 +402,28 @@ export function BookDetailClient({
             )}
           </EditorialPanel>
 
-          <EditorialPanel eyebrow="Histori" title="Sesi Membaca">
+          <EditorialPanel
+            eyebrow="Histori"
+            title="Sesi Membaca"
+            subtitle="Nyalakan timer saat mulai membaca lalu tekan Selesai agar durasi otomatis tercatat."
+          >
             {sessions.length === 0 ? (
-              <p className="text-xs text-[var(--ink-muted)]">Belum ada sesi membaca dicatat.</p>
+              <EmptyState
+                icon={BookOpen}
+                title="Belum ada sesi membaca tercatat"
+                description="Tekan Mulai Baca untuk menyalakan timer membaca. Saat selesai, durasi masuk otomatis sebagai sesi membaca."
+                action={
+                  isThisBookTiming ? (
+                    <Button size="sm" onClick={openSaveModal}>
+                      Selesai &amp; Simpan Sesi
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="secondary" onClick={handleStartReading}>
+                      Mulai Baca Sekarang
+                    </Button>
+                  )
+                }
+              />
             ) : (
               <ul className="divide-y divide-[var(--border-hairline)]">
                 {sessions.map((s) => (
@@ -358,62 +446,6 @@ export function BookDetailClient({
           </EditorialPanel>
         </div>
       </div>
-
-      {/* Modal Sesi Membaca */}
-      <Modal
-        open={sessionModalOpen}
-        onClose={() => setSessionModalOpen(false)}
-        title="Catat Sesi Membaca"
-      >
-        <form onSubmit={handleLogSession} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Tanggal" htmlFor="rs-date" required>
-              <Input
-                id="rs-date"
-                type="date"
-                value={sessDate}
-                onChange={(e) => setSessDate(e.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Halaman Terakhir" htmlFor="rs-end" required>
-              <Input
-                id="rs-end"
-                type="number"
-                min={0}
-                max={book.total_pages ?? 20000}
-                value={endPage}
-                onChange={(e) => setEndPage(e.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Durasi (Menit)" htmlFor="rs-dur">
-              <Input
-                id="rs-dur"
-                type="number"
-                min={1}
-                value={sessDur}
-                onChange={(e) => setSessDur(e.target.value)}
-              />
-            </Field>
-          </div>
-          <Field label="Catatan Singkat" htmlFor="rs-notes">
-            <Textarea
-              id="rs-notes"
-              value={sessNotes}
-              onChange={(e) => setSessNotes(e.target.value)}
-            />
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setSessionModalOpen(false)}>
-              Batal
-            </Button>
-            <Button type="submit" loading={submitting}>
-              Simpan Sesi
-            </Button>
-          </div>
-        </form>
-      </Modal>
 
       {/* Modal Tambah Kutipan / Catatan */}
       <Modal

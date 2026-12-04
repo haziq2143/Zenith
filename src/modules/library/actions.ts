@@ -73,6 +73,7 @@ export async function createBookAction(
 
   if (error || !data) return { success: false, error: 'Gagal menambahkan buku.' };
 
+  revalidatePath('/');
   revalidatePath('/library');
   revalidatePath('/analytics');
   return { success: true, data: data as Book, message: 'Buku ditambahkan ke perpustakaan.' };
@@ -126,6 +127,7 @@ export async function updateBookAction(
 
   if (error || !data) return { success: false, error: 'Gagal memperbarui buku.' };
 
+  revalidatePath('/');
   revalidatePath('/library');
   revalidatePath(`/library/${bookId}`);
   revalidatePath('/analytics');
@@ -158,6 +160,7 @@ export async function deleteBookAction(bookId: string): Promise<ActionResult<{ i
     await supabase.storage.from('book-covers').remove([book.cover_storage_path]);
   }
 
+  revalidatePath('/');
   revalidatePath('/library');
   revalidatePath('/analytics');
   return { success: true, data: { id: bookId }, message: 'Buku dihapus dari perpustakaan.' };
@@ -224,6 +227,7 @@ export async function logReadingSessionAction(
     .eq('id', book.id)
     .eq('user_id', user.id);
 
+  revalidatePath('/');
   revalidatePath('/library');
   revalidatePath(`/library/${book.id}`);
   revalidatePath('/analytics');

@@ -27,6 +27,7 @@ ZENITH is designed around eight interconnected modules:
 | Command Center | A centralized overview of daily priorities, activities, and progress. |
 | Schedule Management | Manage daily schedules, weekly plans, recurring activities, and time blocks. |
 | Learning Academy | Organize subjects, learning paths, topics, and study sessions. |
+| Competitions & Tasks | Track competitions, registration/submission deadlines, and standalone or linked tasks. |
 | Personal Library | Manage books, reading progress, reviews, highlights, and notes. |
 | Habit & Discipline | Track habits, consistency, streaks, and personal goals. |
 | Physical Development | Record running sessions, workouts, and physical activity progress. |

@@ -9,6 +9,7 @@ import {
   GraduationCap,
   LineChart,
   Settings,
+  Trophy,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -76,12 +77,19 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
     eyebrow: '08 · Laporan Perkembangan',
     icon: LineChart,
   },
+  {
+    href: '/tasks',
+    label: 'Lomba & Tugas',
+    shortLabel: 'Tugas',
+    eyebrow: '09 · Kompetisi & Deliverable',
+    icon: Trophy,
+  },
 ];
 
 export const SETTINGS_NAV_ITEM: NavItem = {
   href: '/settings',
   label: 'Pengaturan',
   shortLabel: 'Setelan',
-  eyebrow: '09 · Preferensi & Privasi',
+  eyebrow: '10 · Preferensi & Privasi',
   icon: Settings,
 };

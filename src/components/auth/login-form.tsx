@@ -2,31 +2,11 @@
 
 import * as React from 'react';
 import { useSearchParams } from 'next/navigation';
-import { createBrowserClient } from '@supabase/ssr';
 import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
 
-interface LoginFormProps {
-  supabaseUrl: string;
-  supabaseAnonKey: string;
-}
-
-function translateAuthError(message: string): string {
-  const lower = message.toLowerCase();
-  if (lower.includes('email not confirmed')) {
-    return 'Email akun Anda belum dikonfirmasi di Supabase. Buka Supabase → Authentication → Users, klik user Anda lalu konfirmasi emailnya (atau buat ulang user dengan mencentang "Auto Confirm User").';
-  }
-  if (lower.includes('invalid login credentials')) {
-    return 'Email atau kata sandi salah. Pastikan email dan password cocok dengan akun di Supabase → Authentication → Users.';
-  }
-  if (lower.includes('too many requests') || lower.includes('rate limit')) {
-    return 'Terlalu banyak percobaan login. Tunggu beberapa saat lalu coba lagi.';
-  }
-  return `Gagal masuk (${message}).`;
-}
-
-export function LoginForm({ supabaseUrl, supabaseAnonKey }: LoginFormProps) {
+export function LoginForm() {
   const searchParams = useSearchParams();
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -39,25 +19,33 @@ export function LoginForm({ supabaseUrl, supabaseAnonKey }: LoginFormProps) {
     setLoading(true);
 
     try {
-      const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
-      const { data, error: authError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
       });
 
-      if (authError) {
-        setError(translateAuthError(authError.message));
-        return;
-      }
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
 
-      if (!data.session) {
-        setError('Login berhasil tetapi sesi tidak terbentuk. Pastikan cookie browser diizinkan.');
+      if (!response.ok || !payload?.ok) {
+        setError(payload?.error ?? `Gagal masuk (HTTP ${response.status}).`);
         return;
       }
 
       const nextPath = searchParams.get('next');
       const safeNext =
-        nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')
+        nextPath &&
+        nextPath.startsWith('/') &&
+        !nextPath.startsWith('//') &&
+        !nextPath.startsWith('/login')
           ? nextPath
           : '/';
       window.location.assign(safeNext);

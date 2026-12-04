@@ -11,6 +11,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { formatDurationMinutes } from '@/lib/dates/timezone';
 import type { BookStatus } from '@/types/database';
+import { useStudyTimer } from '@/modules/learning/components/study-timer-context';
 import type { BookWithCover } from '../service';
 import { createBookAction } from '../actions';
 
@@ -43,6 +44,7 @@ const BOOK_STATUS_TONE: Record<BookStatus, BadgeTone> = {
 
 export function LibraryClient({ books, stats }: LibraryClientProps) {
   const router = useRouter();
+  const { timer } = useStudyTimer();
   const [filter, setFilter] = React.useState<'all' | BookStatus>('all');
   const [modalOpen, setModalOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -202,9 +204,16 @@ export function LibraryClient({ books, stats }: LibraryClientProps) {
 
                 <div className="flex min-w-0 flex-1 flex-col justify-between">
                   <div>
-                    <Badge tone={BOOK_STATUS_TONE[book.status]}>
-                      {BOOK_STATUS_LABEL[book.status]}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone={BOOK_STATUS_TONE[book.status]}>
+                        {BOOK_STATUS_LABEL[book.status]}
+                      </Badge>
+                      {timer.status !== 'idle' &&
+                      timer.kind === 'reading' &&
+                      timer.bookId === book.id ? (
+                        <Badge tone="navy">Timer Aktif</Badge>
+                      ) : null}
+                    </div>
                     <h2 className="mt-2 line-clamp-2 font-serif text-base font-semibold leading-snug text-[var(--navy-900)] group-hover:underline">
                       {book.title}
                     </h2>

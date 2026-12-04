@@ -4,6 +4,10 @@ import { bookInputSchema } from '@/modules/library/schemas';
 import { prayerPreferencesSchema } from '@/modules/prayer/schemas';
 import { knowledgeNoteSchema } from '@/modules/journal/schemas';
 import { learningJournalLinkSchema } from '@/modules/learning/schemas';
+import {
+  competitionInputSchema,
+  taskInputSchema,
+} from '@/modules/tasks/schemas';
 
 describe('Zod domain schemas', () => {
   it('menolak aktivitas jika waktu selesai lebih awal dari waktu mulai', () => {
@@ -68,5 +72,48 @@ describe('Zod domain schemas', () => {
       url: 'not-a-url',
     });
     expect(invalid.success).toBe(false);
+  });
+
+  it('memvalidasi skema lomba dan tugas termasuk URL serta relasi opsional', () => {
+    const validCompetition = competitionInputSchema.safeParse({
+      title: 'GEMASTIK Data Mining 2026',
+      organizer: 'Kemendikbudristek',
+      category: 'AI & Data',
+      status: 'in_progress',
+      registration_deadline: '2026-12-10',
+      submission_deadline: '2026-12-20',
+      event_date: '',
+      team_info: 'Tim Zenith (3 orang)',
+      url: 'https://gemastik.kemdikbud.go.id',
+      result_notes: '',
+      notes: 'Fokus eksperimen baseline dulu.',
+    });
+    expect(validCompetition.success).toBe(true);
+
+    const invalidCompetition = competitionInputSchema.safeParse({
+      title: 'Lomba X',
+      url: 'bukan-url',
+    });
+    expect(invalidCompetition.success).toBe(false);
+
+    const validTask = taskInputSchema.safeParse({
+      title: 'Finalisasi paper GEMASTIK',
+      description: 'Review tabel metrik dan kesimpulan',
+      status: 'in_progress',
+      priority: 'high',
+      context_label: 'Lomba',
+      due_date: '2026-12-18',
+      due_time: '23:59',
+      competition_id: '11111111-1111-4111-8111-111111111111',
+      subject_id: '',
+      submission_url: 'https://gemastik.kemdikbud.go.id/submit',
+    });
+    expect(validTask.success).toBe(true);
+
+    const invalidTask = taskInputSchema.safeParse({
+      title: '',
+      priority: 'invalid',
+    });
+    expect(invalidTask.success).toBe(false);
   });
 });

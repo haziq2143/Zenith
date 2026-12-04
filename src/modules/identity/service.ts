@@ -62,6 +62,9 @@ export async function exportAllUserData(supabase: SupabaseClient, userId: string
     tags,
     weeklyReviews,
     monthlyReviews,
+    learningJournalLinks,
+    competitions,
+    tasks,
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId),
     supabase.from('user_settings').select('*').eq('user_id', userId),
@@ -85,6 +88,9 @@ export async function exportAllUserData(supabase: SupabaseClient, userId: string
     supabase.from('tags').select('*').eq('user_id', userId),
     supabase.from('weekly_reviews').select('*').eq('user_id', userId),
     supabase.from('monthly_reviews').select('*').eq('user_id', userId),
+    supabase.from('learning_journal_links').select('*').eq('user_id', userId),
+    supabase.from('competitions').select('*').eq('user_id', userId),
+    supabase.from('tasks').select('*').eq('user_id', userId),
   ]);
 
   return {
@@ -114,6 +120,9 @@ export async function exportAllUserData(supabase: SupabaseClient, userId: string
       tags: tags.data ?? [],
       weeklyReviews: weeklyReviews.data ?? [],
       monthlyReviews: monthlyReviews.data ?? [],
+      learningJournalLinks: learningJournalLinks.data ?? [],
+      competitions: competitions.data ?? [],
+      tasks: tasks.data ?? [],
     },
   };
 }

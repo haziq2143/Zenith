@@ -2,7 +2,14 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabaseEnvStatus } from './env';
 
-const PUBLIC_PATHS = ['/login', '/api/health', '/manifest.webmanifest', '/icon.svg', '/apple-icon'];
+const PUBLIC_PATHS = [
+  '/login',
+  '/api/auth',
+  '/api/health',
+  '/manifest.webmanifest',
+  '/icon.svg',
+  '/apple-icon',
+];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -53,7 +60,11 @@ export async function updateSession(request: NextRequest) {
     const homeUrl = request.nextUrl.clone();
     homeUrl.pathname = '/';
     homeUrl.searchParams.delete('next');
-    return NextResponse.redirect(homeUrl);
+    const redirectResponse = NextResponse.redirect(homeUrl);
+    for (const cookie of supabaseResponse.cookies.getAll()) {
+      redirectResponse.cookies.set(cookie);
+    }
+    return redirectResponse;
   }
 
   return supabaseResponse;

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { LogOut, Menu, Search, X } from 'lucide-react';
 import { PRIMARY_NAV_ITEMS, SETTINGS_NAV_ITEM } from './nav-items';
 import { CommandPalette } from './command-palette';
@@ -31,7 +31,6 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [signingOut, setSigningOut] = React.useState(false);
@@ -52,8 +51,7 @@ export function AppShell({
     try {
       const supabase = createBrowserSupabaseClient();
       await supabase.auth.signOut();
-      router.push('/login');
-      router.refresh();
+      window.location.assign(new URL('/login', window.location.origin).toString());
     } finally {
       setSigningOut(false);
     }

@@ -4,12 +4,34 @@ import * as React from 'react';
 import { getLocalDateString } from '@/lib/dates/timezone';
 
 export type TimerMode = 'stopwatch' | 'pomodoro_25' | 'pomodoro_50';
+export type TimerKind = 'study' | 'reading';
+
+export type PendingTimerSwitch =
+  | {
+      kind: 'study';
+      subjectId: string;
+      subjectName: string;
+      mode: TimerMode;
+    }
+  | {
+      kind: 'reading';
+      bookId: string;
+      bookTitle: string;
+      currentPage: number;
+      totalPages: number | null;
+      mode: TimerMode;
+    };
 
 export interface StoredTimerState {
   status: 'idle' | 'running' | 'paused';
+  kind: TimerKind;
   mode: TimerMode;
   subjectId: string;
   subjectName: string;
+  bookId: string;
+  bookTitle: string;
+  bookStartPage: number;
+  bookTotalPages: number | null;
   startedAtMs: number | null;
   accumulatedMs: number;
   targetSeconds: number | null;
@@ -21,9 +43,14 @@ const TIMER_EVENT = 'zenith-study-timer-updated';
 
 const DEFAULT_STATE: StoredTimerState = {
   status: 'idle',
+  kind: 'study',
   mode: 'stopwatch',
   subjectId: '',
   subjectName: '',
+  bookId: '',
+  bookTitle: '',
+  bookStartPage: 0,
+  bookTotalPages: null,
   startedAtMs: null,
   accumulatedMs: 0,
   targetSeconds: null,
@@ -96,11 +123,22 @@ interface StudyTimerContextValue {
   isFinishedCountdown: boolean;
   saveModalOpen: boolean;
   setSaveModalOpen: (open: boolean) => void;
+  openSaveModal: () => void;
+  pendingSwitch: PendingTimerSwitch | null;
+  confirmPendingSwitch: () => void;
+  cancelPendingSwitch: () => void;
   subjects: Array<{ id: string; name: string }>;
   timezone: string;
   startTimer: (params: {
     subjectId: string;
     subjectName: string;
+    mode?: TimerMode;
+  }) => void;
+  startReadingTimer: (params: {
+    bookId: string;
+    bookTitle: string;
+    currentPage: number;
+    totalPages: number | null;
     mode?: TimerMode;
   }) => void;
   pauseTimer: () => void;
@@ -126,6 +164,7 @@ export function StudyTimerProvider({
   );
   const [nowMs, setNowMs] = React.useState<number>(() => Date.now());
   const [saveModalOpen, setSaveModalOpen] = React.useState(false);
+  const [pendingSwitch, setPendingSwitch] = React.useState<PendingTimerSwitch | null>(null);
 
   // Tick hanya saat timer running
   React.useEffect(() => {
@@ -152,6 +191,52 @@ export function StudyTimerProvider({
   const isFinishedCountdown =
     timer.targetSeconds !== null && remainingSeconds === 0 && timer.status !== 'idle';
 
+  const applyTimerSwitch = React.useCallback(
+    (nextReq: PendingTimerSwitch) => {
+      const now = Date.now();
+      const targetSeconds =
+        nextReq.mode === 'pomodoro_25'
+          ? 25 * 60
+          : nextReq.mode === 'pomodoro_50'
+          ? 50 * 60
+          : null;
+      setNowMs(now);
+      setSaveModalOpen(false);
+      setPendingSwitch(null);
+
+      if (nextReq.kind === 'study') {
+        writeStoredTimer({
+          ...DEFAULT_STATE,
+          status: 'running',
+          kind: 'study',
+          mode: nextReq.mode,
+          subjectId: nextReq.subjectId,
+          subjectName: nextReq.subjectName,
+          startedAtMs: now,
+          accumulatedMs: 0,
+          targetSeconds,
+          startedDateStr: getLocalDateString(timezone),
+        });
+      } else {
+        writeStoredTimer({
+          ...DEFAULT_STATE,
+          status: 'running',
+          kind: 'reading',
+          mode: nextReq.mode,
+          bookId: nextReq.bookId,
+          bookTitle: nextReq.bookTitle,
+          bookStartPage: nextReq.currentPage,
+          bookTotalPages: nextReq.totalPages,
+          startedAtMs: now,
+          accumulatedMs: 0,
+          targetSeconds,
+          startedDateStr: getLocalDateString(timezone),
+        });
+      }
+    },
+    [timezone]
+  );
+
   const startTimer = React.useCallback(
     ({
       subjectId,
@@ -162,23 +247,62 @@ export function StudyTimerProvider({
       subjectName: string;
       mode?: TimerMode;
     }) => {
-      const now = Date.now();
-      const targetSeconds =
-        mode === 'pomodoro_25' ? 25 * 60 : mode === 'pomodoro_50' ? 50 * 60 : null;
-      setNowMs(now);
-      writeStoredTimer({
-        status: 'running',
-        mode,
+      const nextReq: PendingTimerSwitch = {
+        kind: 'study',
         subjectId,
         subjectName,
-        startedAtMs: now,
-        accumulatedMs: 0,
-        targetSeconds,
-        startedDateStr: getLocalDateString(timezone),
-      });
+        mode,
+      };
+      const current = getClientSnapshot();
+      if (current.status !== 'idle') {
+        setPendingSwitch(nextReq);
+        return;
+      }
+      applyTimerSwitch(nextReq);
     },
-    [timezone]
+    [applyTimerSwitch]
   );
+
+  const startReadingTimer = React.useCallback(
+    ({
+      bookId,
+      bookTitle,
+      currentPage,
+      totalPages,
+      mode = 'stopwatch',
+    }: {
+      bookId: string;
+      bookTitle: string;
+      currentPage: number;
+      totalPages: number | null;
+      mode?: TimerMode;
+    }) => {
+      const nextReq: PendingTimerSwitch = {
+        kind: 'reading',
+        bookId,
+        bookTitle,
+        currentPage,
+        totalPages,
+        mode,
+      };
+      const current = getClientSnapshot();
+      if (current.status !== 'idle') {
+        setPendingSwitch(nextReq);
+        return;
+      }
+      applyTimerSwitch(nextReq);
+    },
+    [applyTimerSwitch]
+  );
+
+  const confirmPendingSwitch = React.useCallback(() => {
+    if (!pendingSwitch) return;
+    applyTimerSwitch(pendingSwitch);
+  }, [pendingSwitch, applyTimerSwitch]);
+
+  const cancelPendingSwitch = React.useCallback(() => {
+    setPendingSwitch(null);
+  }, []);
 
   const pauseTimer = React.useCallback(() => {
     const now = Date.now();
@@ -205,6 +329,15 @@ export function StudyTimerProvider({
     });
   }, []);
 
+  const openSaveModal = React.useCallback(() => {
+    const prev = getClientSnapshot();
+    if (prev.status === 'idle') return;
+    if (prev.status === 'running') {
+      pauseTimer();
+    }
+    setSaveModalOpen(true);
+  }, [pauseTimer]);
+
   const resetTimer = React.useCallback(() => {
     setSaveModalOpen(false);
     writeStoredTimer(DEFAULT_STATE);
@@ -219,9 +352,14 @@ export function StudyTimerProvider({
         isFinishedCountdown,
         saveModalOpen,
         setSaveModalOpen,
+        openSaveModal,
+        pendingSwitch,
+        confirmPendingSwitch,
+        cancelPendingSwitch,
         subjects,
         timezone,
         startTimer,
+        startReadingTimer,
         pauseTimer,
         resumeTimer,
         resetTimer,

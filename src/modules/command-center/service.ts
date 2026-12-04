@@ -11,7 +11,7 @@ import { getPrayerScheduleForDate } from '@/modules/prayer/service';
 import { getScheduleDataForRange } from '@/modules/schedule/service';
 import type { ExpandedActivity } from '@/modules/schedule/recurrence';
 import { getHabitsAndGoalsOverview, type HabitWithStats } from '@/modules/habits/service';
-import type { Book, Goal, LearningSubject } from '@/types/database';
+import type { Book, Competition, Goal, LearningSubject, Task } from '@/types/database';
 
 export interface CommandCenterData {
   todayStr: string;
@@ -33,6 +33,8 @@ export interface CommandCenterData {
     subjects: Pick<LearningSubject, 'id' | 'name'>[];
   };
   currentBooks: Book[];
+  upcomingTasks: Task[];
+  activeCompetitions: Competition[];
 }
 
 export async function getCommandCenterData(
@@ -55,6 +57,8 @@ export async function getCommandCenterData(
     { data: topicsData },
     { data: subjectsData },
     { data: readingBooks },
+    { data: upcomingTasksData },
+    { data: activeCompetitionsData },
   ] = await Promise.all([
     getScheduleDataForRange(supabase, userId, todayStr, todayStr),
     getHabitsAndGoalsOverview(supabase, userId, todayStr),
@@ -84,6 +88,20 @@ export async function getCommandCenterData(
       .eq('user_id', userId)
       .eq('status', 'reading')
       .order('updated_at', { ascending: false })
+      .limit(3),
+    supabase
+      .from('tasks')
+      .select('*')
+      .eq('user_id', userId)
+      .neq('status', 'done')
+      .order('due_date', { ascending: true, nullsFirst: false })
+      .limit(5),
+    supabase
+      .from('competitions')
+      .select('*')
+      .eq('user_id', userId)
+      .not('status', 'in', '(finished,withdrawn)')
+      .order('submission_deadline', { ascending: true, nullsFirst: false })
       .limit(3),
   ]);
 
@@ -128,5 +146,7 @@ export async function getCommandCenterData(
       subjects: (subjectsData ?? []) as Pick<LearningSubject, 'id' | 'name'>[],
     },
     currentBooks: (readingBooks ?? []) as Book[],
+    upcomingTasks: (upcomingTasksData ?? []) as Task[],
+    activeCompetitions: (activeCompetitionsData ?? []) as Competition[],
   };
 }

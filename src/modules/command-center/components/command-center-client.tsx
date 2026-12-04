@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
+  BookOpen,
   CalendarDays,
   Check,
   CheckSquare,
@@ -35,6 +36,8 @@ import {
 } from '@/modules/journal/actions';
 import { useStudyTimer, type TimerMode } from '@/modules/learning/components/study-timer-context';
 import type { ExpandedActivity } from '@/modules/schedule/recurrence';
+import { getDeadlineInfo } from '@/modules/tasks/deadline';
+import { updateTaskStatusAction } from '@/modules/tasks/actions';
 
 interface CommandCenterClientProps {
   data: CommandCenterData;
@@ -57,7 +60,7 @@ export function CommandCenterClient({
   formattedDate,
 }: CommandCenterClientProps) {
   const router = useRouter();
-  const { startTimer } = useStudyTimer();
+  const { startTimer, startReadingTimer } = useStudyTimer();
   const [quickModal, setQuickModal] = React.useState<QuickActionKind>(null);
   const [timerMode, setTimerMode] = React.useState<TimerMode>('stopwatch');
   const [submitting, setSubmitting] = React.useState(false);
@@ -135,6 +138,23 @@ export function CommandCenterClient({
           : item
       )
   );
+
+  const [optimisticTasks, setOptimisticTaskDone] = React.useOptimistic(
+    data.upcomingTasks,
+    (state, taskId: string) => state.filter((t) => t.id !== taskId)
+  );
+
+  function toggleTaskDone(taskId: string) {
+    React.startTransition(async () => {
+      setOptimisticTaskDone(taskId);
+      const res = await updateTaskStatusAction({ taskId, status: 'done' });
+      if (!res.success) {
+        setFeedback({ type: 'error', text: res.error });
+        return;
+      }
+      router.refresh();
+    });
+  }
 
   const optimisticPriorityActivities = optimisticActivities.filter(
     (a) => a.is_daily_priority
@@ -708,6 +728,89 @@ export function CommandCenterClient({
           </EditorialPanel>
 
           <EditorialPanel
+            eyebrow="Lomba & Deliverable"
+            title="Tenggat Terdekat"
+            action={
+              <Link
+                href="/tasks"
+                className="text-xs font-medium text-[var(--navy-900)] hover:underline"
+              >
+                Kelola
+              </Link>
+            }
+          >
+            {optimisticTasks.length === 0 && data.activeCompetitions.length === 0 ? (
+              <p className="text-xs text-[var(--ink-secondary)]">
+                Belum ada tugas aktif atau lomba terdekat.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {data.activeCompetitions.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--gold-700)]">
+                      Lomba Aktif
+                    </p>
+                    <ul className="space-y-1.5">
+                      {data.activeCompetitions.map((comp) => {
+                        const dl = getDeadlineInfo(
+                          comp.submission_deadline ?? comp.registration_deadline,
+                          data.todayStr
+                        );
+                        return (
+                          <li
+                            key={comp.id}
+                            className="flex items-center justify-between gap-2 text-xs"
+                          >
+                            <Link
+                              href="/tasks"
+                              className="truncate font-medium text-[var(--navy-900)] hover:underline"
+                            >
+                              {comp.title}
+                            </Link>
+                            {dl ? <Badge tone={dl.tone}>{dl.label}</Badge> : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {optimisticTasks.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+                      Tugas Berikutnya
+                    </p>
+                    <ul className="divide-y divide-[var(--border-hairline)]">
+                      {optimisticTasks.map((t) => {
+                        const dl = getDeadlineInfo(t.due_date, data.todayStr);
+                        return (
+                          <li
+                            key={t.id}
+                            className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => toggleTaskDone(t.id)}
+                                aria-label={`Selesaikan ${t.title}`}
+                                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border-strong)] hover:border-[var(--navy-900)] cursor-pointer"
+                              />
+                              <span className="truncate text-xs text-[var(--ink-primary)]">
+                                {t.title}
+                              </span>
+                            </div>
+                            {dl ? <Badge tone={dl.tone}>{dl.label}</Badge> : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </EditorialPanel>
+
+          <EditorialPanel
             eyebrow="Perpustakaan"
             title="Sedang Dibaca"
             action={
@@ -732,13 +835,34 @@ export function CommandCenterClient({
                       : null;
                   return (
                     <li key={book.id} className="space-y-1">
-                      <Link
-                        href={`/library/${book.id}`}
-                        className="block font-serif text-sm font-semibold text-[var(--navy-900)] hover:underline"
-                      >
-                        {book.title}
-                      </Link>
-                      <p className="text-xs text-[var(--ink-secondary)]">{book.author}</p>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <Link
+                            href={`/library/${book.id}`}
+                            className="block font-serif text-sm font-semibold text-[var(--navy-900)] hover:underline"
+                          >
+                            {book.title}
+                          </Link>
+                          <p className="text-xs text-[var(--ink-secondary)]">{book.author}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            startReadingTimer({
+                              bookId: book.id,
+                              bookTitle: book.title,
+                              currentPage: book.current_page,
+                              totalPages: book.total_pages,
+                              mode: 'stopwatch',
+                            })
+                          }
+                          title="Nyalakan timer membaca"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-1 text-[11px] font-medium text-[var(--navy-900)] hover:border-[var(--navy-900)] cursor-pointer"
+                        >
+                          <BookOpen className="h-3 w-3" strokeWidth={1.5} />
+                          <span>Baca</span>
+                        </button>
+                      </div>
                       {pct !== null ? (
                         <div className="space-y-1 pt-1">
                           <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)] tabular-nums">

@@ -5,12 +5,14 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   BookOpen,
+  ClipboardList,
   ExternalLink,
   Feather,
   FileText,
   GraduationCap,
   Lightbulb,
   Search,
+  Trophy,
   X,
 } from 'lucide-react';
 import { PRIMARY_NAV_ITEMS, SETTINGS_NAV_ITEM } from './nav-items';
@@ -29,7 +31,15 @@ interface PaletteItem {
   href: string;
   external?: boolean;
   group: 'Navigasi' | 'Bidang Belajar' | 'Hasil Pencarian';
-  iconKind: 'nav' | 'subject' | 'book' | 'note' | 'journal' | 'link';
+  iconKind:
+    | 'nav'
+    | 'subject'
+    | 'book'
+    | 'note'
+    | 'journal'
+    | 'link'
+    | 'competition'
+    | 'task';
 }
 
 export function CommandPalette({
@@ -119,6 +129,10 @@ export function CommandPalette({
           ? 'note'
           : r.kind === 'journal'
           ? 'journal'
+          : r.kind === 'competition'
+          ? 'competition'
+          : r.kind === 'task'
+          ? 'task'
           : 'link',
     }));
 
@@ -239,6 +253,10 @@ export function CommandPalette({
                             <Feather className="h-4 w-4" strokeWidth={1.5} />
                           ) : item.iconKind === 'link' ? (
                             <FileText className="h-4 w-4" strokeWidth={1.5} />
+                          ) : item.iconKind === 'competition' ? (
+                            <Trophy className="h-4 w-4" strokeWidth={1.5} />
+                          ) : item.iconKind === 'task' ? (
+                            <ClipboardList className="h-4 w-4" strokeWidth={1.5} />
                           ) : (
                             <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
                           )}

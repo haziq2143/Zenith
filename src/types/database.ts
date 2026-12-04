@@ -45,6 +45,17 @@ export type PrayerCalculationMethod =
 
 export type PrayerMadhab = 'shafi' | 'hanafi';
 
+export type CompetitionStatus =
+  | 'exploring'
+  | 'registered'
+  | 'in_progress'
+  | 'submitted'
+  | 'finalist'
+  | 'finished'
+  | 'withdrawn';
+
+export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done';
+
 export interface Profile {
   id: string;
   full_name: string;
@@ -405,6 +416,42 @@ export interface MonthlyReview {
   lessons_learned: string | null;
   reflection: string;
   next_month_focus: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Competition {
+  id: string;
+  user_id: string;
+  title: string;
+  organizer: string | null;
+  category: string | null;
+  status: CompetitionStatus;
+  registration_deadline: string | null;
+  submission_deadline: string | null;
+  event_date: string | null;
+  team_info: string | null;
+  url: string | null;
+  result_notes: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Task {
+  id: string;
+  user_id: string;
+  competition_id: string | null;
+  subject_id: string | null;
+  title: string;
+  description: string | null;
+  context_label: string | null;
+  due_date: string | null;
+  due_time: string | null;
+  priority: ActivityPriority;
+  status: TaskStatus;
+  submission_url: string | null;
+  completed_at: string | null;
   created_at: string;
   updated_at: string;
 }

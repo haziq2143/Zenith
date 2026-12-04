@@ -44,10 +44,7 @@ export default function LoginPage() {
         ) : (
           <>
             <React.Suspense fallback={<div className="py-6 text-xs text-[var(--ink-muted)]">Memuat formulir...</div>}>
-              <LoginForm
-                supabaseUrl={envStatus.url}
-                supabaseAnonKey={envStatus.anonKey}
-              />
+              <LoginForm />
             </React.Suspense>
             <p className="mt-6 border-t border-[var(--border-hairline)] pt-4 text-[11px] leading-relaxed text-[var(--ink-muted)]">
               Akses bersifat tertutup. Tidak tersedia pendaftaran publik untuk menjaga privasi penuh data pribadi Anda.
